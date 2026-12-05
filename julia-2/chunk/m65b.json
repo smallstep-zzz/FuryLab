@@ -1,0 +1,26 @@
+{
+ "N": 65,
+ "ref_top": 105,
+ "ref_top2": 97,
+ "ref_margin": 0.0036290884017944336,
+ "seq_all_s": 109.2800654694438,
+ "seq_cos_vs_hf": 0.9999099969863892,
+ "seq_top1": true,
+ "chunks_done": 1,
+ "chunk_s_list_head": [
+  50.955
+ ],
+ "elapsed_s": 50.955387202091515,
+ "last_seq_step_s": 10.044408878311515,
+ "total_prefill_s": 61.00020964816213,
+ "cos_vs_hf_fp32": 0.9999572038650513,
+ "maxabs": 0.009226799011230469,
+ "top1": false,
+ "tail_tokens_seq": 1,
+ "chunk_vs_seq_cos": 0.9999759197235107,
+ "chunk_top1_vs_seq": false,
+ "chunk_rank_of_ref_top": 0,
+ "extra_chunks": 41,
+ "steady_chunk_median_s": 0.055313969030976295,
+ "steady_chunk_min_s": 0.04734671860933304
+}

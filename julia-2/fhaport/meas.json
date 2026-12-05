@@ -1,0 +1,16 @@
+{
+ "mode": "measure",
+ "ref_top": 105,
+ "init_s": 8.921222869306803,
+ "prefill64_total_s": 107.67546707950532,
+ "first_step_s": 101.85893726814538,
+ "page1_step_median_ms": 85.3233840316534,
+ "page1_step_p90_ms": 85.74655279517174,
+ "logits_cos": 0.9998763203620911,
+ "logits_max_abs": 0.013347506523132324,
+ "top_match": true,
+ "page2_step_median_ms": 85.84029506891966,
+ "page2_first_ms": 4149.88305605948,
+ "restore_ms": 0.008899718523025513,
+ "restore_pos": 48
+}

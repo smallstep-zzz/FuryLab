@@ -1,0 +1,15 @@
+{
+ "N": 65,
+ "ref_top": 105,
+ "chunks_done": 1,
+ "chunk_s_list_head": [
+  48.109
+ ],
+ "elapsed_s": 48.109370440244675,
+ "last_seq_step_s": 134.2829130217433,
+ "total_prefill_s": 182.39248020481318,
+ "cos_vs_hf_fp32": 0.9999572038650513,
+ "maxabs": 0.009226799011230469,
+ "top1": false,
+ "tail_tokens_seq": 1
+}

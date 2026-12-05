@@ -1,0 +1,30 @@
+{
+ "N": 16385,
+ "ref_top": 105,
+ "ref_top2": 127,
+ "ref_margin": 0.09005934000015259,
+ "chunks_done": 256,
+ "elapsed_s": 84.1450580060482,
+ "chunk_loop_s": 84.14549313299358,
+ "per_page_count_median_ms": {
+  "1": 49.9,
+  "2": 51.9,
+  "4": 54.9,
+  "8": 65.5,
+  "16": 78.8,
+  "32": 103.4
+ },
+ "chunk_median_ms_all": 83.4,
+ "first_two_chunks_s": [
+  50.24,
+  8.95
+ ],
+ "last_seq_step_s": 117.9501108052209,
+ "total_s": 202.09902881924063,
+ "tail_tokens_seq": 1,
+ "cos_vs_cpu_chunk_oracle": 0.999933123588562,
+ "maxabs": 0.010767757892608643,
+ "top1": true,
+ "chunk_top2_gap": 0.08984375,
+ "chunk_top2_equal": false
+}

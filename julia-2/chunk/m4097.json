@@ -1,0 +1,24 @@
+{
+ "N": 4097,
+ "ref_top": 97,
+ "ref_top2": 105,
+ "ref_margin": 0.03451824188232422,
+ "chunks_done": 64,
+ "chunk_s_list_head": [
+  48.126,
+  8.683,
+  0.055,
+  0.042
+ ],
+ "elapsed_s": 63.518448861315846,
+ "chunk_median_s": 0.0570930358953774,
+ "last_seq_step_s": 109.85238629765809,
+ "total_prefill_s": 173.37106789369136,
+ "cos_vs_hf_fp32": 0.9999251961708069,
+ "maxabs": 0.010275691747665405,
+ "top1": true,
+ "tail_tokens_seq": 1,
+ "chunk_top2_gap": 0.03125,
+ "chunk_top2_equal": false,
+ "chunk_rank_of_ref_top": 0
+}

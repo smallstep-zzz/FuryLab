@@ -1,0 +1,5 @@
+FuryLab
+This repository contains original porting code for Furiosa RNGD. It contains no model weights,
+no compiled artifacts, no Furiosa SDK or driver binaries, and no copy of the
+Furiosa-Hug-Anything (FHA) runtime sources. The ported models keep their own licenses
+(Julia-2: Apache-2.0, SupersonicLabs/Julia-2, checkpoint status DRAFT).

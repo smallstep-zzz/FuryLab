@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.pt
+*.safetensors
+*.fxbx
+*.fxbex
+*.exit
+*.log
+.DS_Store
+._*
