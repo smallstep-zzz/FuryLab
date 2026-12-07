@@ -5,7 +5,14 @@
 
 노하우와, 작업 중 지키지 못한 원칙·틀리게 말한 것은 [LESSONS.md](LESSONS.md)에 모았습니다.
 
-**패키지 게시 상태: 아직 게시하지 않았습니다.** 길이 한도를 넘는 요청을 거절한 뒤 `fxbx serve`가 모델을 내리는 문제가 남아 있습니다([LESSONS.md](LESSONS.md)).
+게시본: [`softandsweet/qwen4-35b-a3b-ctx96k-rngd-fxbx`](https://huggingface.co/softandsweet/qwen4-35b-a3b-ctx96k-rngd-fxbx) 릴리스 `ctx96k-0.1`
+(패키지 SHA256 `c554f813c97d37ab81fb129492e12f1bb58b0982a97cf06a49b9209dce234608`, fxbx 0.10.11 이상) · [FuryAwesome](https://smallstep-zzz.github.io/furyawesome/) 텍스트
+
+```bash
+python -m venv fury && source fury/bin/activate
+python -m pip install --upgrade fxbx
+fxbx run Qwen/Qwen4-35B-A3B --sample
+```
 
 ## 구성
 | 부분 | 방식 |
@@ -32,12 +39,14 @@ FuryNo5의 `build_whole`이나 재작성 규칙을 통한 이식이 아닙니다
 
 정확도는 짧은 글 6개(393위치)에서 잰 것입니다. 긴 문맥에서 원본과의 수치 비교는 하지 않았습니다.
 
-### 길이 한도 (최종 패키지, `fxbx serve`)
-| 요청 | 결과 |
-|---|---|
-| 프롬프트 97,998 + 생성 한도 300 | 200, 앞부분의 값(7391)을 정답으로 냄. 4,363초(프롬프트 토큰당 약 44.5 ms) |
-| 합이 한 토큰 넘는 요청 | 400으로 거절(자르지 않음) |
-| 거절 직후의 정상 요청 | **실패.** 서버가 모델을 내려 다시 올려야 합니다 |
+### 길이 한도 (`fxbx serve`)
+| 요청 | 결과 | 시험한 빌드 |
+|---|---|---|
+| 프롬프트 97,998 + 생성 한도 300 | 200, 앞부분의 값(7391)을 정답으로 냄. 4,363초(프롬프트 토큰당 약 44.5 ms) | 직전 빌드, fxbx 0.10.10 |
+| 합이 한 토큰 넘는 요청, `max_tokens`만으로 넘는 요청 | 400으로 거절(자르지 않음) | 게시본, fxbx 0.10.11 |
+| 거절 뒤 같은 서버의 정상 요청 | 성공 | 게시본, fxbx 0.10.11 |
+
+직전 빌드와 게시본은 컴파일 결과·가중치가 같고 어댑터의 입력 검사만 다릅니다. 게시본으로 최대 길이를 다시 돌리지는 않았습니다.
 
 ## 파일
 | 파일 | 내용 |
@@ -78,5 +87,5 @@ python qwen4_package.py q4pack <tokenizer-compat 폴더> LICENSE qwen4.fxbx
 ```
 
 공유 서버에서는 컴파일을 `fury run --`으로 한 번에 하나씩 돌립니다. 경로 기본값(`/root/.cache/furyfast/...`)은 작업 서버에 맞춘 것이라 환경 변수로 바꿉니다.
-마지막으로 만든 패키지는 팩을 다시 컴파일하지 않고 이 소스로 묶은 것입니다(그 뒤 추가한 `validate_chat_inputs`는 제외).
+게시한 패키지는 팩을 다시 컴파일하지 않고 이 소스로 묶은 것입니다.
 정리한 `pack` 단계로 팩 전체를 처음부터 다시 빌드해 보지는 않았습니다.

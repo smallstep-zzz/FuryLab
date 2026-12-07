@@ -32,7 +32,8 @@ bf16 값은 `x.float().to(e4m3)`로 저장합니다. fp8 텐서에는 `index_cop
 - 런타임에 컴파일이 없다는 말은 **컴파일 함수를 막고 실행해 본 뒤에만** 할 수 있습니다. `torch.zeros(k).to(DEV).float() - 1e30` 한 줄이 장치에서 즉석 컴파일을 일으켰습니다.
 - 원본 가중치를 그대로 쓰는 큰 표(n-gram 41 GB)는 패키지에 넣지 않고 fxbX의 `fxbex.hub.original_checkpoint`(리비전과 파일 SHA-256 고정)로 받습니다. 직접 다운로더를 만들 필요가 없습니다.
 - 서버에 남은 캐시가 빠진 파일을 가려 줍니다. 빈 `HF_HOME`과 새 가상환경에서 확인해야 합니다.
-- **fxbX 0.10.10의 `chat` 패키지는 어댑터가 어떤 예외를 던져도 세션을 실패 처리합니다.** `predict`에는 장치 실행 전 검사 훅(`validate_predict_inputs`)이 있지만 `chat`에는 없어서, 길이 초과를 거절하면 모델이 내려갑니다. 어댑터에는 `validate_chat_inputs`를 준비했고 fxbX에 같은 훅이 필요합니다.
+- **fxbX 0.10.10의 `chat` 패키지는 어댑터가 어떤 예외를 던져도 세션을 실패 처리합니다.** `predict`에는 장치 실행 전 검사 훅(`validate_predict_inputs`)이 있지만 `chat`에는 없어서, 길이 초과를 거절하면 모델이 내려갑니다. fxbx 0.10.11에 `validate_chat_inputs` 훅을 추가했습니다([fxbX PR 48](https://github.com/smallstep-zzz/fxbX/pull/48)). 어댑터가 이 CPU 검사를 구현해야 거절 뒤에도 서버가 유지됩니다.
+- 배포 직후에는 pip 캐시 때문에 새 가상환경이 이전 버전을 설치할 수 있습니다. 검사 영수증의 버전을 확인합니다(`PIP_NO_CACHE_DIR=1`).
 - `fxbx serve <패키지>`는 모델을 뒤에서 올립니다. `/status`의 `loaded`가 참이 된 뒤 요청합니다.
 - HTTP 채팅의 기본 `max_tokens`는 32입니다. 추론을 먼저 쓰는 모델은 답이 비어 올 수 있습니다.
 - 긴 검사는 `nohup` + 로그 파일 + 종료 코드 파일로 돌립니다. 노트북 연결이 끊겨도 결과가 남습니다.

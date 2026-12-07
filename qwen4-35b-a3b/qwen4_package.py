@@ -75,7 +75,7 @@ def stage(pack, tokdir, license_file, src):
                         "outputs": {"text": {"type": "string", "description": "Answer after </think> (greedy); empty if max_new_tokens ended inside the reasoning"}, "reasoning": {"type": "string", "description": "Model reasoning before </think>"}, "metrics": {"type": "object", "description": "Token counts and timings"}},
                         "example_input": {"messages": [{"role": "user", "content": "What is 2+2? Reply briefly."}]},
                         "expected_result": "A short answer containing 4; wording varies. This description is not a measured output."},
-        "delivery": {"minimum_fxbex": "0.10.10", "includes": ["compiled programs", "weights", "tokenizer", "Python adapter"],
+        "delivery": {"minimum_fxbex": "0.10.11", "includes": ["compiled programs", "weights", "tokenizer", "Python adapter"],
                      "first_run_download": f"{download_gb} GB of original {MODEL} files (n-gram embedding table), downloaded by fxbX at the pinned revision into the Hugging Face cache (HF_HOME)",
                      "requires_host": ["RNGD driver", "matching Furiosa SDK"], "trust": "Contains executable Python; use trusted publishers only"}})
 
