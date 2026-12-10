@@ -1,0 +1,34 @@
+{
+  "schema": "fha.clean-install.v1",
+  "status": "passed",
+  "package_sha256": "12e9d65e9bf9aead13861584cb8c666050e013c7727fb01fd5b62a58d46c1433",
+  "manifest_sha256": "a1a033a5f896249e3222a81baaa4f7b1a7e1b087ce2188b3260cf12d8627c6c3",
+  "commands": [
+    "python -m pip install --upgrade fxbx",
+    "fxbx run <package> --sample"
+  ],
+  "fxbx": "0.10.18",
+  "fxbx_source": "pypi",
+  "python": "3.11.18",
+  "missing_before": [
+    "Pillow",
+    "furiosa-tcc",
+    "furiosa-torch",
+    "numpy",
+    "safetensors",
+    "tokenizers",
+    "torch"
+  ],
+  "installed_after": {
+    "Pillow": "13.0.0",
+    "furiosa-tcc": "2026.4.0",
+    "furiosa-torch": "2026.4.0",
+    "numpy": "2.4.6",
+    "safetensors": "0.8.0",
+    "tokenizers": "0.20.3",
+    "torch": "2.10.0+cpu"
+  },
+  "exit_code": 0,
+  "log": "<work>/package3/ci-data/clean-install.log",
+  "log_sha256": "7552f235b4e515b7d52141bac66ad22670020e11f1e934a451a0fc67fd366d94"
+}

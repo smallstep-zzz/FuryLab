@@ -1,0 +1,25 @@
+{
+  "model": {
+    "category": "Image Generation",
+    "cover_url": "",
+    "name": "Unlimited-SVG-BF16",
+    "package_license": "MIT",
+    "readme": "baidu/Unlimited-SVG@b6398465(MIT)를 Furiosa RNGD 한 장에서 돌리는 BF16 패키지입니다. 이미지를 넣으면 그 이미지를 다시 그리는 SVG 코드를 생성합니다.\n\n**입력과 범위.** 이미지는 회색으로 채워 1024×1024 정사각형으로 맞춥니다(원본 infer의 전역 뷰, crop 없음). 프롬프트는 원본과 같은 `<image> SVG:` 고정이며, 매번 가장 확률 높은 토큰을 고르는 greedy 생성만 지원합니다. 프롬프트 276토큰을 뺀 최대 32,492토큰까지 생성하고, `max_new_tokens`로 줄일 수 있습니다. 배치 1입니다.\n\n**출력.** `svg`(생성된 첫 `<svg>…</svg>`, 없으면 생성 텍스트 그대로), `complete`, `valid_xml`, `tokens`, `finished`(종료 토큰에서 멈췄는지), `timing_ms`, 그리고 SVG가 파싱되면 그 파일 경로 `image_path`. fxbx 서빙 화면은 이 파일을 그림으로 보여 주고 SVG로 저장할 수 있습니다(fxbX에 SVG 표시가 들어간 버전부터).\n\n```bash\npython -m venv fury\nsource fury/bin/activate\npython -m pip install --upgrade fxbx\nfxbx run Unlimited-SVG --sample -o result.json\n```\n\n직접 이미지를 넣을 때는 `{\"image\": \"/path/to/image.png\", \"max_new_tokens\": 8192}`를 JSON 파일로 저장해 `fxbx run Unlimited-SVG --input input.json -o result.json`으로 실행합니다.\n\n**NPU에서 하는 일.** SAM 비전 인코더(8단위), CLIP+projector(1단위), LM prefill(12단위, 프롬프트 512행), decode(6단위, KV 캐시 32,768을 장치에 유지)를 모두 NPU에서 실행합니다. 이미지 채움·정규화, 토큰화, 임베딩 조회, 이미지 행 배치, rotary 표, 마스크, argmax는 호스트가 처리합니다. 원본 모델 코드와 컴파일러는 실행 중 쓰지 않습니다.\n\n**측정(동봉 샘플 logo.png, 한 장).** 비전 약 0.16초, prefill 약 0.75초, 생성 토큰당 약 17ms(nice 실행), `fxbx serve` HTTP에서는 약 11ms·요청당 약 26초. 샘플은 2,309토큰에서 종료 토큰으로 끝나며, 생성 SVG는 XML로 파싱되고 그림으로 그려집니다. 원본 HF 모델(BF16, CPU, greedy)과 비교하면 앞 58토큰이 같고 그 뒤 색상 숫자처럼 근소한 차이로 갈라집니다. 같은 이미지에서 원본 CPU BF16 실행은 같은 줄을 반복하며 4,096토큰 안에 끝나지 않았습니다. 다른 이미지와 품질 지표는 검증하지 않았습니다.\n\n**패키지.** 약 0.18GB이며 컴파일된 SDK Runnable, 어댑터, 토크나이저, 원본 가중치에서 미리 계산한 SAM 상대위치 표(93MB)만 들어 있습니다. 모델 가중치는 담지 않습니다. 처음 적재할 때 원본 baidu/Unlimited-SVG@b6398465 체크포인트(6.7GB)를 Hugging Face 캐시로 받아 SHA-256을 확인하고, MoE 전문가를 쌓는 등 `host/weights_source.json`의 방법대로 NPU에 올립니다. prefill과 decode는 같은 LM 가중치 한 벌을 함께 씁니다. SDK 2026.4.0, Torch 2.10.0+cpu, fxbX 0.10.18, Python 3.11에서 확인했습니다. 원본 라이선스(MIT)와 변경 고지는 패키지 licenses/에 있습니다.",
+    "short_description": "Unlimited-SVG (baidu) BF16 on one Furiosa RNGD: image to SVG code. SAM+CLIP vision and the DeepSeek-V2 MoE LM (KV 32768) run as compiled SDK units chained on the device, about 11 ms per token when serving; the serving page shows the SVG as an image.",
+    "source_license": "MIT",
+    "source_repo": "baidu/Unlimited-SVG",
+    "source_revision": "b639846504cd82058351bd2db65da17c4a848b6c"
+  },
+  "release": {
+    "adapter": "native_hf_detector",
+    "artifact_url": "https://huggingface.co/softandsweet/baidu-unlimited-svg-rngd-fxbex/resolve/a801a4cb32b503a1933ff52c75fe72308c867e0a/releases/2026.4.0-bf16-1024-kv32k-fxbx3/12e9d65e9bf9aead13861584cb8c666050e013c7727fb01fd5b62a58d46c1433/Unlimited-SVG-BF16.fxbx",
+    "author_sha256": "12e9d65e9bf9aead13861584cb8c666050e013c7727fb01fd5b62a58d46c1433",
+    "precision": "BF16",
+    "runtime_version": "0.10.18",
+    "sdk_version": "2026.4.0",
+    "target": "Furiosa RNGD",
+    "version": "2026.4.0-bf16-1024-kv32k-fxbx3",
+    "weights_mode": "mixed"
+  },
+  "schema_version": 1
+}

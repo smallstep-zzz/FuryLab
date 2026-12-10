@@ -7,7 +7,7 @@ Furiosa RNGD NPU로 모델을 이식하면서 만든 **재현 가능한 포팅 �
 |---|---|---|---|
 | [`julia-2/`](julia-2/) | SupersonicLabs/Julia-2 (텍스트/JSON 결정 경로) | 긴 텍스트판(최대 32768토큰) 게시 | [HF](https://huggingface.co/softandsweet/julia-2-bf16-long32k-rngd-fxbx) · FuryAwesome 의사결정 |
 | [`qwen4-35b-a3b/`](qwen4-35b-a3b/) | Qwen/Qwen4-35B-A3B (텍스트, 최대 98304토큰) | 게시 · [노하우와 실수 기록](qwen4-35b-a3b/LESSONS.md) | [HF](https://huggingface.co/softandsweet/qwen4-35b-a3b-ctx96k-rngd-fxbx) · FuryAwesome 텍스트 |
-| [`unlimited-svg/`](unlimited-svg/) | baidu/Unlimited-SVG (이미지→SVG, KV 32768) | 게시 | [HF](https://huggingface.co/softandsweet/baidu-unlimited-svg-rngd-fxbex) · FuryAwesome 이미지 생성 |
+| [`unlimited-svg/`](unlimited-svg/) | baidu/Unlimited-SVG (이미지→SVG, KV 32768, 가중치는 원본에서 받음) | 게시 | [HF](https://huggingface.co/softandsweet/baidu-unlimited-svg-rngd-fxbex) · FuryAwesome 이미지 생성 |
 
 ## 이 저장소에 없는 것
 - 모델 가중치, 컴파일 결과(EDF/runnable), 실행 패키지(`.fxbx`). 패키지는 HF에서 받습니다.
