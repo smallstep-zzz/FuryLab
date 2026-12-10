@@ -1,0 +1,38 @@
+{
+ "schema": "furyfast.split-plan.v1",
+ "budget_bytes": 104857600,
+ "rules": [
+  {
+   "op": "scaled_dot_product_attention",
+   "q_shape": [
+    1,
+    12,
+    4096,
+    192
+   ],
+   "k_shape": [
+    1,
+    12,
+    4096,
+    192
+   ],
+   "split": {
+    "axis": "query",
+    "chunks": 8
+   },
+   "why": {
+    "whole_bytes": 805306368,
+    "calls": 4,
+    "chunk_bytes": 100663296
+   }
+  }
+ ],
+ "model_transforms": [
+  {
+   "name": "unmask_global_attention",
+   "file": "unmasked_attn.py",
+   "what": "SAM global blocks 2,5,8,11: bias(i,j)=rel_h[i,row j]+rel_w[i,col j] as q.k with one-hot keys, sdpa without mask",
+   "check": "fp32 cos 1.00004 vs original; bf16 cos 0.99912 vs fp32 original (original bf16: 0.99864)"
+  }
+ ]
+}

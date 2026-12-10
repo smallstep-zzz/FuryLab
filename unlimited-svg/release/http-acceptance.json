@@ -1,0 +1,45 @@
+{
+ "release": "baidu/Unlimited-SVG@2026.4.0-bf16-1024-kv32k-fxbx1",
+ "port": 18766,
+ "command": "fxbx serve baidu/Unlimited-SVG@2026.4.0-bf16-1024-kv32k-fxbx1 --port 18766",
+ "ready_s": 141.0,
+ "ready_note": "serve start 23:55:38 -> ready line 23:57:59 (includes the 12.4GB catalog download)",
+ "requests": [
+  {
+   "request": "first",
+   "http": 200,
+   "seconds": 26.09,
+   "tokens": 2309,
+   "valid_xml": true,
+   "finished": true,
+   "per_token_ms": 10.94,
+   "error": ""
+  },
+  {
+   "request": "over_limit",
+   "http": 400,
+   "seconds": 0.0,
+   "tokens": null,
+   "valid_xml": null,
+   "finished": null,
+   "per_token_ms": null,
+   "error": "max_new_tokens must be an integer from 1 to 32492"
+  },
+  {
+   "request": "after_reject",
+   "http": 200,
+   "seconds": 25.78,
+   "tokens": 2309,
+   "valid_xml": true,
+   "finished": true,
+   "per_token_ms": 10.78,
+   "error": ""
+  }
+ ],
+ "invalid_max_new_tokens_status": 400,
+ "valid_after_rejection": true,
+ "first_request_ms": 26090.0,
+ "per_token_ms": 10.94,
+ "scope": "resident localhost HTTP on npu1: sample.png, max_new_tokens 4096 (finishes at 2309 tokens), CPU pre/post-processing + NPU units + JSON; load excluded; over-limit request max_new_tokens 32493",
+ "status": "passed"
+}
