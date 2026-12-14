@@ -27,6 +27,7 @@ class Slots:
         import qwen4_port as P
         from collections import OrderedDict
         self.P, self.eng, self.live = P, eng, OrderedDict()
+        self.chunk = None                  # qwen4_chunk_engine.Chunked: several prompt tokens per call
         self.capacity, self.vocab = P.LMAX, eng.head_vocab
         self.limit = min(P.LMAX, int(os.environ.get("QWEN4_MAX_CONTEXT", P.LMAX)))   # longest request served (a lower cap than the compiled length)
         # device bytes per request: 30 linear-attention states (conv 8192x3 + recurrent 32x128x128) + 10 KV caches (+ QSA index keys beyond 2048)
@@ -170,8 +171,14 @@ class Slots:
             return hit["logits"].copy()
         self._swap_in(r)
         out = None
-        for t in ids[len(r["toks"]):-1]:
-            self._step(r, t, False)      # logits are only needed for the last prompt token
+        while len(r["toks"]) < len(ids) - 1:     # logits are only needed for the last prompt token
+            n, c = len(r["toks"]), self.chunk.size if self.chunk else 0
+            if c and n % c == 0 and n + c <= len(ids) - 1:
+                r["toks"].extend(int(t) for t in ids[n:n + c])
+                self.chunk.prefill(r["toks"], n)
+                r["hist"] = self.eng.ple.hist
+            else:
+                self._step(r, ids[n], False)
             if self.stride and len(r["toks"]) % self.stride == 0:
                 self._store(r)
         out = np.asarray(self._step(r, ids[-1], True).numpy(), np.float32).reshape(-1)

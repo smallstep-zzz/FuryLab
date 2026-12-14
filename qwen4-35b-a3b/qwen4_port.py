@@ -694,7 +694,10 @@ def make(cls, W, hcw, int8, example):
     """-> (callable taking user inputs, resident device args). Compiles once per (cls,int8); later layers reuse the program."""
     m = (cls(W, hcw, int8) if hcw is not None else cls(W)).eval()
     key = (cls.__name__, int8)
-    from tplmachine.direct_runtime import prepare_model   # compile-time only (FuryNo5)
+    try:    # compile-time only (FuryNo5; formerly tplmachine)
+        from furyno5.direct_runtime import prepare_model
+    except ImportError:
+        from tplmachine.direct_runtime import prepare_model
     os.makedirs(ART, exist_ok=True)
     dm = prepare_model(m, example, artifact_root=tempfile.mkdtemp(dir=ART))
     dm = dm.__enter__()
@@ -788,6 +791,7 @@ def ngram_name(i):
     return f"{LM}layers.1.ple.ple_embedding.ngram_embedding.shard_{i}.weight"
 
 
+_FDS = {}
 NGRAM_LOCAL = {}   # table part -> (local file, byte offset of its first row); filled by the packaged runtime from the original checkpoint
 
 
@@ -796,9 +800,10 @@ def ngram_row(r):
     part, row = r // SHARD_ROWS, r % SHARD_ROWS
     if part in NGRAM_LOCAL:
         path, start = NGRAM_LOCAL[part]
-        with open(path, "rb") as f:
-            f.seek(start + row * NGRAM_ROW_BYTES)
-            return torch.frombuffer(bytearray(f.read(NGRAM_ROW_BYTES)), dtype=bf)
+        fd = _FDS.get(path)              # one open per original file: a chunk reads hundreds of rows
+        if fd is None:
+            fd = _FDS.setdefault(path, os.open(path, os.O_RDONLY))
+        return torch.frombuffer(bytearray(os.pread(fd, NGRAM_ROW_BYTES, start + row * NGRAM_ROW_BYTES)), dtype=bf)
     return fetch(ngram_name(part), [row])[0]
 
 

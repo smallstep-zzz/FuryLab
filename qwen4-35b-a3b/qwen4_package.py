@@ -5,7 +5,7 @@ import hashlib, json, os, shutil, sys, urllib.request
 from pathlib import Path
 from qwen4_adapter import ENGINE_FILES
 
-RELEASE = "ctx96k-0.1"   # catalog release this package is published as; bump for every changed package
+RELEASE = "ctx96k-0.2"   # catalog release this package is published as; bump for every changed package
 
 MODEL = "Qwen/Qwen4-35B-A3B"
 REVISION = "849378c8db0d4537b7c6731738147378729d8920"
@@ -35,9 +35,10 @@ def stage(pack, tokdir, license_file, src):
     man = json.loads((pack / "manifest.json").read_text())
     weights = []
     for path in sorted(pack.rglob("*")):
-        if not path.is_file():
-            continue
-        name = "pack/" + path.relative_to(pack).as_posix()
+        rel = path.relative_to(pack).as_posix()
+        if not path.is_file() or rel.startswith("layers/") or rel in ("head.safetensors", "host.safetensors"):
+            continue                              # rebuilt from the original checkpoint on first run (qwen4_weights)
+        name = "pack/" + rel
         link(path, src / name)
         if name.endswith(".safetensors"):
             weights.append({"path": name})
@@ -59,24 +60,25 @@ def stage(pack, tokdir, license_file, src):
     dump("runtime_config.json", {"max_context": man["lmax"], "task": "chat", "compiler_policy": "recorded-runnables-only"})
     import qwen4_port as P
     assert P.REVISION == REVISION
-    files, nbytes = original_files([P.ngram_name(i) for i in range(P.NGRAM_SHARDS)])
+    recipe = json.loads((pack / "recipe.json").read_text())
+    files, nbytes = original_files(recipe["sources"] + [P.ngram_name(i) for i in range(P.NGRAM_SHARDS)])
     dump("original_checkpoint.json", {"repo": MODEL, "revision": REVISION, "files": files})
     download_gb = round(nbytes / 1e9)
     from importlib.metadata import version
     dump("manifest.json", {
         "release_version": RELEASE,
-        "weights": {"mode": "packaged_with_original_checkpoint", "repo": MODEL, "revision": REVISION},
+        "weights": {"mode": "original_checkpoint", "repo": MODEL, "revision": REVISION},
         "model": {"name": MODEL, "revision": REVISION, "modality": "text-only", "parameters": "35B-A3B"},
         "compatibility": {"packages": {p: version(p) for p in PACKAGES}, "hardware": "rngd", "fusion": 8},
         "runtime": {"adapter": "qwen4_rngd", "bundled_python": {"root": "python", "packages": ["qwen4_rngd"], "entrypoint": "qwen4_rngd.adapter:Adapter"}},
         "context": {"max_tokens": man["lmax"]},
         "io_contract": {"schema_version": 1, "method": "chat",
-                        "inputs": {"messages": {"type": "array", "description": "role/content messages; prompt tokens + max_new_tokens must fit context.max_tokens"}},
-                        "outputs": {"text": {"type": "string", "description": "Answer after </think> (greedy); empty if max_new_tokens ended inside the reasoning"}, "reasoning": {"type": "string", "description": "Model reasoning before </think>"}, "metrics": {"type": "object", "description": "Token counts and timings"}},
+                        "inputs": {"messages": {"type": "array", "description": "role/content messages (system, user, assistant, tool); prompt tokens + max_new_tokens must fit context.max_tokens"}},
+                        "outputs": {"text": {"type": "string", "description": "Answer after </think> (greedy unless temperature is set); empty if max_new_tokens ended inside the reasoning"}, "reasoning": {"type": "string", "description": "Model reasoning before </think>"}, "finish_reason": {"type": "string", "description": "stop or length"}, "tool_calls": {"type": "array", "description": "OpenAI tool calls, present when tools were given and the model used one"}, "metrics": {"type": "object", "description": "Token counts and timings"}},
                         "example_input": {"messages": [{"role": "user", "content": "What is 2+2? Reply briefly."}]},
                         "expected_result": "A short answer containing 4; wording varies. This description is not a measured output."},
-        "delivery": {"minimum_fxbex": "0.10.11", "includes": ["compiled programs", "weights", "tokenizer", "Python adapter"],
-                     "first_run_download": f"{download_gb} GB of original {MODEL} files (n-gram embedding table), downloaded by fxbX at the pinned revision into the Hugging Face cache (HF_HOME)",
+        "delivery": {"minimum_fxbex": "0.10.11", "includes": ["compiled programs", "tokenizer", "Python adapter"],
+                     "first_run_download": f"{download_gb} GB of original {MODEL} files, downloaded by fxbX at the pinned revision into the Hugging Face cache (HF_HOME); then converted once into about 35 GB under the fxbX cache (QWEN4_WEIGHTS_DIR overrides)",
                      "requires_host": ["RNGD driver", "matching Furiosa SDK"], "trust": "Contains executable Python; use trusted publishers only"}})
 
 
@@ -85,6 +87,9 @@ if __name__ == "__main__":
     src = Path(out + ".src")
     src.mkdir(parents=True, exist_ok=False)
     stage(pack, tokdir, license_file, src)
-    from tplmachine.fxb_export.package import build
+    try:
+        from furyno5.fxb_export.package import build
+    except ImportError:
+        from tplmachine.fxb_export.package import build
     print(build(src, out, standalone=False,    # the n-gram table comes from the original checkpoint
                 source_url="https://huggingface.co/" + MODEL, source_revision=REVISION))

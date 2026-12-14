@@ -62,8 +62,9 @@ def pack(out, n_layers):
 
 
 class Engine:
-    def __init__(self, root):
+    def __init__(self, root, weights=None):
         import furiosa.torch as ft
+        weights = str(weights or root)      # a light package keeps the rebuilt weight files outside the pack
         # same device setup the programs were compiled under (without Single the allocator sees one slice of HBM, ~6 GiB)
         ft.config.set_cpu_fallback(False); ft.set_fusion(8); ft.set_mesh_kind(ft.MeshKind.Single())
         self.root, self.dev, self.loaded = root, P.DEV, 0
@@ -74,10 +75,12 @@ class Engine:
         P.QSA_KB = man.get("qsa_kb", False)
         P.QSA_SEG = man.get("qsa_seg", False)
         self.head_vocab = 248320
+        self.dev_args, self.cur = {}, None
         self.progs = {k: (ft.Runnable(ft.ir.Runnable.deserialize(open(f"{root}/programs/{k}.runnable", "rb").read())).to(self.dev), v["slots"], v["n"]) for k, v in man["programs"].items()}
         self.layers = []
         for i in range(man["n_layers"]):
-            w = load_file(f"{root}/layers/L{i:02d}.safetensors")
+            w = load_file(f"{weights}/layers/L{i:02d}.safetensors")
+            self.cur = i
             lin = man["lin"][i]
             if i % 5 == 0 or i > 30:
                 LOG("loading layer", i)
@@ -95,8 +98,8 @@ class Engine:
                     run_i = (run_i, self._runner(lp["s"], "s", w), thrs, self._runner(lp["k"], "k", w))
             fusedm = (lin and "a" not in lp) or (not lin and "c" in lp and "p" not in lp)
             self.layers.append(dict(lin=lin, run_a=run_a, run_m=self._runner(lp["m"], "m", w), run_i=run_i, fusedm=fusedm, st=list(self._fresh_state(lin))))
-        self.head = self._runner(man["layer_programs"]["head"]["head"], "head", load_file(root + "/head.safetensors"))
-        host = load_file(root + "/host.safetensors")
+        self.head = self._runner(man["layer_programs"]["head"]["head"], "head", load_file(weights + "/head.safetensors"))
+        host = load_file(weights + "/host.safetensors")
         self.embed = host["embed"]
         self.ple = P.PLE.__new__(P.PLE)
         self.ple.w = {k: host["ple_" + k].float() for k in ("kp", "vp", "nk", "nq", "nc", "cv")}
@@ -113,6 +116,7 @@ class Engine:
                 except Exception:
                     LOG("device alloc failed at", name, tuple(v.shape), v.dtype, f"after {self.loaded / 2**30:.2f} GiB")
                     raise
+                self.dev_args[self.cur, name] = args[int(j)]
                 self.loaded += v.numel() * v.element_size()
 
         def run(*ins):
