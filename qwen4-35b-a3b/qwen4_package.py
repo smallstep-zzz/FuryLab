@@ -5,7 +5,7 @@ import hashlib, json, os, shutil, sys, urllib.request
 from pathlib import Path
 from qwen4_adapter import ENGINE_FILES
 
-RELEASE = "ctx96k-0.2"   # catalog release this package is published as; bump for every changed package
+RELEASE = "ctx96k-0.3"   # catalog release this package is published as; bump for every changed package
 
 MODEL = "Qwen/Qwen4-35B-A3B"
 REVISION = "849378c8db0d4537b7c6731738147378729d8920"

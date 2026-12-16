@@ -97,7 +97,8 @@ class Engine:
                     thrs = {int(r[1:]): self._runner(lp[r], r, w) for r in lp if r[0] == "t" and r[1:].isdigit()}
                     run_i = (run_i, self._runner(lp["s"], "s", w), thrs, self._runner(lp["k"], "k", w))
             fusedm = (lin and "a" not in lp) or (not lin and "c" in lp and "p" not in lp)
-            self.layers.append(dict(lin=lin, run_a=run_a, run_m=self._runner(lp["m"], "m", w), run_i=run_i, fusedm=fusedm, st=list(self._fresh_state(lin))))
+            ikn_c = [v for (c, n), v in self.dev_args.items() if c == i and n.startswith("i.") and v.numel() == P.IDX_D and v.dtype == bf] if run_i and P.QSA_SEG else []
+            self.layers.append(dict(lin=lin, run_a=run_a, run_m=self._runner(lp["m"], "m", w), run_i=run_i, fusedm=fusedm, st=list(self._fresh_state(lin)), ikn_c=ikn_c))
         self.head = self._runner(man["layer_programs"]["head"]["head"], "head", load_file(weights + "/head.safetensors"))
         host = load_file(weights + "/host.safetensors")
         self.embed = host["embed"]
@@ -146,6 +147,7 @@ class Engine:
         for L in self.layers:
             L["st"] = list(self._fresh_state(L["lin"]))
         self.ple.hist = torch.zeros(9, P.HC * P.DIM)
+        P.QM.clear()
 
     def step(self, tokens, pos, want_logits=True):
         return P.forward_token(self.layers, self.embed, self.ple, tokens, pos, self.head, want_logits)

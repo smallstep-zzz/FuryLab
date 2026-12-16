@@ -9,6 +9,7 @@ import json, os, threading, struct, sys, tempfile, time, math, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 
+import numpy as np
 import torch
 import torch.nn.functional as F
 
@@ -543,7 +544,87 @@ def thr_sizes(nseg):
     return out + [nseg] if nseg > 1 else []
 
 
-def qsa_seg_run(progs, L, h, pos, nc, ch, active, mk_chunks, c, s, sgi, kbi, dense):
+QSA_CPU = os.environ.get("QWEN4_QSA_CPU", "1") == "1"   # block scores, k-th value and masks on the host (the NPU score program scans a whole 32768-token segment every token)
+QM = {}   # the running request's host copy of the block keys: layer index -> dict(kb=float32 [LMAX/4, 128], n=rows that are final); the daemon swaps it with the request
+
+
+_HOLD = []
+
+
+def _read(ts, during=None):
+    """device tensors to the host with one wait (each blocking .cpu() costs ~0.1 ms of fixed latency). `during` queues more NPU work after the copies and
+    before the wait: the host waits for the copies' event, not for that work, so it overlaps the host computation that follows."""
+    out = [t.to("cpu", non_blocking=True) for t in ts]
+    st = ft.current_stream(DEV)
+    ev = st.record_event() if during else None
+    if during:
+        during()
+    (ev.synchronize if ev is not None else st.synchronize)()
+    return out
+
+
+_MBUF = {}
+
+
+def _build_mask(keep, nb, pos, span):
+    """bf16 [span] mask: 0 for the tokens of kept blocks and of the unfinished block, -1e4 elsewhere. One host buffer, reused: the previous layer's copy of it has
+    finished by the time the next layer's read returned."""
+    if "buf" not in _MBUF:
+        _MBUF["buf"] = np.zeros(LMAX, np.int16)
+        _MBUF["neg"] = int(torch.tensor([-1e4], dtype=bf).view(torch.int16)[0])
+    v = _MBUF["buf"][:span]
+    v.fill(_MBUF["neg"])
+    v[:nb * IDX_RATIO] = np.where(np.repeat(keep, IDX_RATIO), 0, _MBUF["neg"])
+    v[nb * IDX_RATIO:pos + 1] = 0
+    return torch.from_numpy(v).view(bf)
+
+
+def _ikn_pick(L, ikb, kbh, dev_row):
+    """which of the layer's 128-long bf16 weights is the block-key norm: the one whose host row matches the device row (None: leave this layer on the NPU score)"""
+    best = None
+    for cand in L["ikn_c"]:
+        row = _rope(rms(ikb.float().mean(0, keepdim=True).to(bf), cand.cpu()), kbh[2], kbh[3]).float()
+        err = float((row - dev_row.float()).abs().max() / (dev_row.float().abs().max() + 1e-6))
+        if err < 0.03 and (best is None or err < best[0]):
+            best = (err, cand.cpu())
+    return best[1] if best else False
+
+
+def qsa_cpu(L, li, iq, ikb, kbh, pos, ch, active, mk_chunks, ik, cj, thunk=None, side=None):
+    """QSA scoring on the host: same rule as QSAScore/QSAThr/QSAMask (ties at the k-th score kept, the unfinished block stays visible) over the complete blocks only.
+    Returns the masks of the active chunks, or None when this layer cannot use it."""
+    if L.get("ikn") is False or not L.get("ikn_c"):
+        return None
+    b, sb, k = pos // IDX_RATIO, ch // IDX_RATIO, IDX_BUDGET // IDX_RATIO
+    nb = (pos + 1) // IDX_RATIO                              # complete blocks
+    if nb < k:
+        return None
+    row = pos % IDX_RATIO == IDX_RATIO - 1 or L.get("ikn") is None     # only a finished block enters the scores: its row is needed then (and to pick the norm weight)
+    got = _read([iq, ikb] if row else [iq], (lambda: side.append(thunk())) if thunk is not None else None)
+    iq_h, ikb_h = got[0], got[-1]
+    if L.get("ikn") is None:
+        L["ikn"] = _ikn_pick(L, ikb_h, kbh, L["st"][ik + 1 + cj].cpu()[b - cj * sb:b - cj * sb + 1])
+        if L["ikn"] is False:
+            return None
+    m = QM.setdefault(li, dict(kb=torch.zeros(LMAX // IDX_RATIO, IDX_D), n=0))
+    if m["n"] < b:       # first QSA token of this request, after a swap or prefix hit, or after chunked prefill: the final rows come from the device
+        for q in range(m["n"] // sb, (b - 1) // sb + 1):
+            lo, hi = max(m["n"], q * sb), min(b, (q + 1) * sb)
+            m["kb"][lo:hi] = L["st"][ik + 1 + q].cpu()[lo - q * sb:hi - q * sb].float()
+        m["n"] = b
+    if pos % IDX_RATIO == IDX_RATIO - 1:
+        m["kb"][b] = _rope(rms(ikb_h.float().mean(0, keepdim=True).to(bf), L["ikn"]), kbh[2], kbh[3]).float()[0]
+    sc = torch.relu(iq_h.float() @ m["kb"][:nb].t()).sum(0) / math.sqrt(IDX_D)
+    scn = sc.numpy()
+    thr = np.partition(scn, nb - k)[nb - k]
+    mk = _build_mask(scn >= thr, nb, pos, active * ch)
+    if pos % IDX_RATIO == IDX_RATIO - 1:
+        m["n"] = b + 1
+    _HOLD[:] = [mk]            # the copy is queued, not finished: the host buffer must stay until the next layer's call
+    return [mk[j * ch:(j + 1) * ch][None].to(DEV, non_blocking=True) for j in range(active)] + list(mk_chunks[active:])
+
+
+def qsa_seg_run(progs, L, h, pos, nc, ch, active, mk_chunks, c, s, sgi, kbi, dense, li=0, kbh=None, thunk=None, side=None):
     """one layer's segmented QSA: updates the layer state, returns the per-chunk masks"""
     prep, score, thrs, maskp = progs
     ik = ik_index()
@@ -556,6 +637,12 @@ def qsa_seg_run(progs, L, h, pos, nc, ch, active, mk_chunks, c, s, sgi, kbi, den
     iq, L["st"][ik], L["st"][ik + 1 + cj] = prep(h, ikb, L["st"][ik + 1 + cj], sgi[0], sgi[1], c, s, kbi[2], kbi[3])
     if dense:
         return mk_chunks
+    if QSA_CPU and kbh is not None:
+        out = qsa_cpu(L, li, iq, L["st"][ik], kbh, pos, ch, active, mk_chunks, ik, cj, thunk, side)
+        if out is not None:
+            return out
+        mkh = rope_inputs(pos)[1]                            # the NPU score reads every chunk's mask
+        mk_chunks = [t if t is not None else mkh[:, j * ch:(j + 1) * ch].to(DEV) for j, t in enumerate(mk_chunks)]
     segc = seg_chunks(nc, ch)
     aseg = (active - 1) // segc + 1
     un = lambda o: o[0] if isinstance(o, (list, tuple)) else o
@@ -816,6 +903,9 @@ def ngram_embed(tokens):
     return torch.cat([_row_cache[r] for r in rows]).float()[None]              # [1,2048]
 
 
+PLE_BF16 = os.environ.get("QWEN4_PLE_BF16", "1") == "1"
+
+
 class PLE:
     def __init__(self):
         names = {k: f"{LM}layers.1.ple.{v}" for k, v in dict(kp="key_proj.weight", vp="value_proj.weight", nk="norm_key.weight",
@@ -828,11 +918,21 @@ class PLE:
         g = x.reshape(-1, HC, DIM)
         return (g * torch.rsqrt(g.pow(2).mean(-1, keepdim=True) + 1e-6)).reshape(-1, HC * DIM) * (1 + w)
 
-    def __call__(self, h, tokens):
+    def prepare(self, tokens):
+        """the part of the term that depends on the tokens only (key and value of the n-gram embedding): it runs while the NPU still computes layer 0.
+        The projection weights are bf16 in the checkpoint, so a bf16 matmul reads half the bytes (the host is memory-bound here) and its inputs are exact."""
         w = self.w
         emb = ngram_embed(tokens)
-        key = self.gn(emb @ w["kp"].t(), w["nk"]).reshape(HC, DIM)
-        value = emb @ w["vp"].t()
+        if PLE_BF16:
+            if "kp_b" not in w:
+                w["kp_b"], w["vp_b"] = w["kp"].to(bf), w["vp"].to(bf)
+            eb = emb.to(bf)
+            return self.gn((eb @ w["kp_b"].t()).float(), w["nk"]).reshape(HC, DIM), (eb @ w["vp_b"].t()).float()
+        return self.gn(emb @ w["kp"].t(), w["nk"]).reshape(HC, DIM), emb @ w["vp"].t()
+
+    def finish(self, h, kv):
+        w = self.w
+        key, value = kv
         query = self.gn(h.float(), w["nq"]).reshape(HC, DIM)
         gate = (key * query).sum(-1, keepdim=True) / math.sqrt(DIM)
         gate = gate.abs().clamp_min(1e-6).sqrt() * gate.sign()
@@ -842,6 +942,9 @@ class PLE:
         conv = F.silu((taps * w["cv"].squeeze(1).t()).sum(0, keepdim=True))
         self.hist = torch.cat([self.hist[1:], gvn])
         return (gv + conv).to(bf)
+
+    def __call__(self, h, tokens):
+        return self.finish(h, self.prepare(tokens))
 
 
 # ---------------------------------------------------------------- build
@@ -1007,16 +1110,19 @@ def forward_token(layers, embed, ple, tokens, pos, head, want_logits=True):
     if KVW == "fp8":
         nc = n_kv_chunks(); ch = LMAX // nc
         wmh = write_mask(pos)[0]
-        wm = [wmh[j * ch:(j + 1) * ch][:, :, None].to(DEV) for j in range(nc)]     # [ch, 1, 1] per chunk
-        mkh = rope_inputs(pos)[1]
-        mk_chunks = [mkh[:, j * ch:(j + 1) * ch].to(DEV) for j in range(nc)]
         active = pos // ch + 1                  # chunks past the current position are wholly masked: their calls are skipped
+        wm = [wmh[j * ch:(j + 1) * ch][:, :, None].to(DEV) if j < active or not QSA_CPU else None for j in range(nc)]     # [ch, 1, 1] per chunk
+        mkh = rope_inputs(pos)[1]
+        mk_chunks = [mkh[:, j * ch:(j + 1) * ch].to(DEV) if j < active or not QSA_CPU else None for j in range(nc)]
         dense = pos + 1 <= IDX_BUDGET + IDX_RATIO - 1      # QSA keeps every visible token up to here, so the scoring is skipped
-        kbi = [t.to(DEV) for t in kb_inputs(pos)] if QSA_KB and qsa() else None
+        kbh = kb_inputs(pos) if QSA_KB and qsa() else None
+        kbi = [t.to(DEV) for t in kbh] if kbh else None
         sgi = [torch.tensor([pos % IDX_RATIO]).to(DEV), torch.tensor([(pos // IDX_RATIO) % (ch // IDX_RATIO)]).to(DEV)] if QSA_SEG and qsa() else None
     for i, L in enumerate(layers):
         if i == 1 and ple is not None:
-            h = (h.cpu().float() + ple(h.cpu(), tokens).float()).to(bf).to(DEV)
+            kv = ple.prepare(tokens)                                   # host work while layer 0 runs on the NPU
+            hc_ = h.cpu()
+            h = (hc_.float() + ple.finish(hc_, kv).float()).to(bf).to(DEV)
         if L["lin"]:
             if L.get("fusedm"):
                 out = L["run_m"](h, *L["st"])
@@ -1026,8 +1132,10 @@ def forward_token(layers, embed, ple, tokens, pos, head, want_logits=True):
         else:
             m2 = mk_chunks if KVW == "fp8" else mk
             ik = ik_index()
+            side = []                            # the FA pre-program queued while the host scores the blocks (it does not need the mask)
+            thunk = (lambda L=L, h=h: L["run_a"][0](h, c, s)) if KVW == "fp8" else None
             if L.get("run_i") and QSA_SEG:
-                m2 = qsa_seg_run(L["run_i"], L, h, pos, nc, ch, active, mk_chunks, c, s, sgi, kbi, dense)
+                m2 = qsa_seg_run(L["run_i"], L, h, pos, nc, ch, active, mk_chunks, c, s, sgi, kbi, dense, i, kbh, thunk, side)
             elif L.get("run_i"):
                 run_i, run_w = L["run_i"] if isinstance(L["run_i"], tuple) else (L["run_i"], None)
                 if QSA_KB:
@@ -1044,7 +1152,7 @@ def forward_token(layers, embed, ple, tokens, pos, head, want_logits=True):
                     m2, L["st"][ik] = (list(out[:-1]) if KVW == "fp8" else out[0]), out[-1]
             if KVW == "fp8":
                 pre, chunk, post = L["run_a"]
-                qh, gate, kq, vq, ksn, vsn = pre(h, c, s)
+                qh, gate, kq, vq, ksn, vsn = side[0] if side else pre(h, c, s)
                 ms, ls, os_, st = [], [], [], L["st"]
                 for j in range(nc):
                     if j >= active:

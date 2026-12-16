@@ -113,6 +113,8 @@ class Slots:
         for L, s in zip(self.eng.layers, r["st"]):
             L["st"] = s                  # the request's own list: the engine mutates it in place
         self.eng.ple.hist = r["hist"]
+        P_ = self.P
+        P_.QM = r.setdefault("qm", {})           # host copy of the block keys follows the request (rebuilt from the device when missing)
 
     def _step(self, r, tok, want_logits):
         r["toks"].append(int(tok))
