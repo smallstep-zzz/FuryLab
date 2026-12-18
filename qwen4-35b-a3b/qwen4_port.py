@@ -872,6 +872,7 @@ SHARD_ROWS = 1250028
 NGRAM_SHARDS = 128
 NGRAM_ROW_BYTES = DIM // 16 * 2        # 128 bf16 values
 _row_cache = {}
+ROW_CACHE_MAX = int(os.environ.get("QWEN4_ROW_CACHE_ROWS", 65536))   # rows kept between calls (about 60 MB)
 
 
 def ngram_name(i):
@@ -900,7 +901,10 @@ def ngram_embed(tokens):
     with ThreadPoolExecutor(16) as ex:
         for r, v in zip(need, ex.map(ngram_row, need)):
             _row_cache[r] = v
-    return torch.cat([_row_cache[r] for r in rows]).float()[None]              # [1,2048]
+    out = torch.cat([_row_cache[r] for r in rows]).float()[None]               # [1,2048]
+    while len(_row_cache) > ROW_CACHE_MAX:      # oldest first; unbounded, the cache grew ~0.9 KB per distinct row read and was never freed
+        del _row_cache[next(iter(_row_cache))]
+    return out
 
 
 PLE_BF16 = os.environ.get("QWEN4_PLE_BF16", "1") == "1"
